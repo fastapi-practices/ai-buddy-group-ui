@@ -4,7 +4,7 @@ import { $t } from '#/locales';
 
 const routes: RouteRecordRaw[] = [
   {
-    name: 'PluginAIGroup',
+    name: 'AIBuddyGroupManage',
     path: '/plugins/ai-buddy-group',
     component: () => import('../views/index.vue'),
     meta: {
