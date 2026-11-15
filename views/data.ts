@@ -45,7 +45,7 @@ export function useColumns(
       field: 'seq',
       title: $t('common.table.id'),
       type: 'seq',
-      width: 50,
+      width: 60,
     },
     { field: 'name', title: $t('ai-buddy-group.field.name'), width: 180 },
     {
