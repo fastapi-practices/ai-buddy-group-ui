@@ -4,9 +4,11 @@ import type { VbenFormProps } from '@vben/common-ui';
 import type {
   AIGroupCreateParams,
   AIGroupDetailResult,
-  AIGroupResourceIdList,
+  AIGroupResourceOption,
+  AIGroupResourceParams,
   AIGroupResourceScopeType,
   AIGroupResult,
+  AIResourceGroupResult,
 } from '../api';
 
 import type {
@@ -17,7 +19,13 @@ import type { SysUserResult } from '#/api';
 
 import { computed, h, reactive, ref } from 'vue';
 
-import { Page, useVbenDrawer, useVbenModal, VbenButton } from '@vben/common-ui';
+import {
+  Page,
+  useVbenDrawer,
+  useVbenModal,
+  VbenButton,
+  VbenHelpTooltip,
+} from '@vben/common-ui';
 import { MaterialSymbolsAdd } from '@vben/icons';
 import { $t } from '@vben/locales';
 
@@ -26,14 +34,6 @@ import { message } from 'antdv-next';
 import { useVbenForm } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getSysUserListApi } from '#/api';
-import {
-  getAllAIExpertApi,
-  getAllAIKnowledgeBaseApi,
-  getAllAIMcpApi,
-  getAllAIModelApi,
-  getAllAIProviderApi,
-  getAllAISkillApi,
-} from '#/plugins/ai-buddy/api';
 
 import {
   bindAIGroupUserApi,
@@ -42,9 +42,13 @@ import {
   getAIGroupDetailApi,
   getAIGroupListApi,
   getAIGroupUserApi,
+  getAIResourceGroupsApi,
   unbindAIGroupUserApi,
+  updateAIGroupApi,
   updateAIGroupResourceApi,
+  updateAIResourceGroupsApi,
 } from '../api';
+import AssignmentList from './assignment-list.vue';
 import {
   AI_GROUP_VISIBILITY_OPTIONS,
   querySchema,
@@ -75,21 +79,10 @@ interface UserListResponse {
 }
 
 interface ResourceSection {
-  emptyText: string;
+  type: number;
   icon: string;
   idsKey: ResourceIdsKey;
-  options: SelectOption[];
   title: string;
-}
-
-interface AIGroupFormValues extends AIGroupCreateParams {
-  expert_ids: AIGroupResourceIdList;
-  id?: number;
-  knowledge_ids: AIGroupResourceIdList;
-  mcp_ids: AIGroupResourceIdList;
-  model_ids: AIGroupResourceIdList;
-  provider_ids: AIGroupResourceIdList;
-  skill_ids: AIGroupResourceIdList;
 }
 
 const formOptions: VbenFormProps = {
@@ -135,31 +128,21 @@ const gridOptions: VxeTableGridOptions<AIGroupResult> = {
 
 const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions });
 
-const providerOptions = ref<SelectOption[]>([]);
-const modelOptions = ref<SelectOption[]>([]);
-const mcpOptions = ref<SelectOption[]>([]);
-const expertOptions = ref<SelectOption[]>([]);
-const knowledgeOptions = ref<SelectOption[]>([]);
-const skillOptions = ref<SelectOption[]>([]);
-const resourcesLoading = ref(false);
+const sharing = ref(false);
+let shareRequest = 0;
 const activeResourceKey = ref<ResourceIdsKey>('provider_ids');
-const resourceKeywords = reactive<Record<ResourceIdsKey, string>>({
-  expert_ids: '',
-  knowledge_ids: '',
-  mcp_ids: '',
-  model_ids: '',
-  provider_ids: '',
-  skill_ids: '',
-});
+const sharedResource = ref<
+  AIResourceGroupResult & { option: AIGroupResourceOption; type: number }
+>();
 const resourceScopes = reactive<
   Record<ResourceIdsKey, AIGroupResourceScopeType>
 >({
-  expert_ids: 0,
-  knowledge_ids: 0,
-  mcp_ids: 0,
-  model_ids: 0,
-  provider_ids: 0,
-  skill_ids: 0,
+  expert_ids: 2,
+  knowledge_ids: 2,
+  mcp_ids: 2,
+  model_ids: 2,
+  provider_ids: 2,
+  skill_ids: 2,
 });
 const userKeyword = ref('');
 const userOptions = ref<UserSelectOption[]>([]);
@@ -170,50 +153,44 @@ const userTotalPages = ref(1);
 const initialUserIds = ref<number[]>([]);
 const selectedUserIds = ref<number[]>([]);
 
-const formState = reactive<AIGroupFormValues>(buildEmptyFormValues());
-const currentGroup = ref<AIGroupDetailResult | AIGroupResult>();
+const formState = reactive<AIGroupResourceParams>({});
+const currentGroup = ref<AIGroupDetailResult>();
 
 const resourceSections = computed<ResourceSection[]>(() => [
   {
-    emptyText: $t('ai-buddy-group.panel.emptyProvider'),
     icon: 'icon-[lucide--server] -mb-1 size-5',
     idsKey: 'provider_ids',
-    options: providerOptions.value,
+    type: 0,
     title: $t('ai-buddy-group.resource.provider'),
   },
   {
-    emptyText: $t('ai-buddy-group.panel.emptyModel'),
     icon: 'icon-[lucide--brain] -mb-1 size-5',
     idsKey: 'model_ids',
-    options: modelOptions.value,
+    type: 1,
     title: $t('ai-buddy-group.resource.model'),
   },
   {
-    emptyText: $t('ai-buddy-group.panel.emptyMcp'),
     icon: 'icon-[lucide--terminal-square] -mb-1 size-5',
     idsKey: 'mcp_ids',
-    options: mcpOptions.value,
+    type: 2,
     title: $t('ai-buddy-group.resource.mcp'),
   },
   {
-    emptyText: $t('ai-buddy-group.panel.emptyExpert'),
     icon: 'icon-[lucide--star] -mb-1 size-5',
     idsKey: 'expert_ids',
-    options: expertOptions.value,
+    type: 3,
     title: $t('ai-buddy-group.resource.expert'),
   },
   {
-    emptyText: $t('ai-buddy-group.panel.emptyKnowledge'),
     icon: 'icon-[lucide--book-open] -mb-1 size-5',
     idsKey: 'knowledge_ids',
-    options: knowledgeOptions.value,
+    type: 4,
     title: $t('ai-buddy-group.resource.knowledge'),
   },
   {
-    emptyText: $t('ai-buddy-group.panel.emptySkill'),
     icon: 'icon-[lucide--puzzle] -mb-1 size-5',
     idsKey: 'skill_ids',
-    options: skillOptions.value,
+    type: 5,
     title: $t('ai-buddy-group.resource.skill'),
   },
 ]);
@@ -230,65 +207,22 @@ function onRefresh() {
   gridApi.query();
 }
 
-function buildEmptyFormValues(): AIGroupFormValues {
-  return {
-    description: undefined,
-    expert_ids: null,
-    knowledge_ids: null,
-    mcp_ids: null,
-    model_ids: null,
-    name: '',
-    provider_ids: null,
-    skill_ids: null,
-  };
-}
-
-function getScopeFromIds(
-  ids?: AIGroupResourceIdList,
-): AIGroupResourceScopeType {
-  if (ids === null || ids === undefined) {
-    return 0;
-  }
-  return ids.length === 0 ? 1 : 2;
-}
-
-function normalizeIds(ids?: null | number[]) {
-  return Array.isArray(ids) ? ids : [];
-}
-
 function resetFormState(data?: AIGroupDetailResult) {
-  Object.assign(formState, buildEmptyFormValues(), data || {});
-  resourceScopes.provider_ids = getScopeFromIds(formState.provider_ids);
-  resourceScopes.model_ids = getScopeFromIds(formState.model_ids);
-  resourceScopes.mcp_ids = getScopeFromIds(formState.mcp_ids);
-  resourceScopes.expert_ids = getScopeFromIds(formState.expert_ids);
-  resourceScopes.knowledge_ids = getScopeFromIds(formState.knowledge_ids);
-  resourceScopes.skill_ids = getScopeFromIds(formState.skill_ids);
+  for (const { idsKey } of resourceSections.value) {
+    formState[idsKey] = data?.[idsKey];
+    resourceScopes[idsKey] = data?.[idsKey] === null ? 0 : 2;
+  }
   activeResourceKey.value = 'provider_ids';
 }
 
-function normalizeResourceFormValues(
-  values: AIGroupFormValues,
-): Required<Pick<AIGroupFormValues, ResourceIdsKey>> {
-  const normalizeSectionIds = (key: ResourceIdsKey) => {
-    const scope = resourceScopes[key];
-    if (scope === 0) {
-      return null;
+function changedResources(): AIGroupResourceParams {
+  const changes: AIGroupResourceParams = {};
+  for (const { idsKey } of resourceSections.value) {
+    if (currentGroup.value?.[idsKey] !== formState[idsKey]) {
+      changes[idsKey] = formState[idsKey];
     }
-    if (scope === 1) {
-      return [];
-    }
-    return normalizeIds(values[key]);
-  };
-
-  return {
-    expert_ids: normalizeSectionIds('expert_ids'),
-    knowledge_ids: normalizeSectionIds('knowledge_ids'),
-    mcp_ids: normalizeSectionIds('mcp_ids'),
-    model_ids: normalizeSectionIds('model_ids'),
-    provider_ids: normalizeSectionIds('provider_ids'),
-    skill_ids: normalizeSectionIds('skill_ids'),
-  };
+  }
+  return changes;
 }
 
 function validateResourceForm() {
@@ -318,70 +252,11 @@ function updateSectionScope(
 }
 
 function getSectionIds(section: ResourceSection) {
-  return normalizeIds(formState[section.idsKey]);
+  return formState[section.idsKey] ?? [];
 }
 
 function setSectionIds(section: ResourceSection, ids: number[]) {
-  formState[section.idsKey] = normalizeIds(ids);
-}
-
-function getFilteredOptions(section: ResourceSection) {
-  const keyword = resourceKeywords[section.idsKey].trim().toLowerCase();
-
-  if (!keyword) {
-    return section.options;
-  }
-
-  return section.options.filter((item) =>
-    item.label.toLowerCase().includes(keyword),
-  );
-}
-
-function isAllFilteredSelected(section: ResourceSection) {
-  const filteredOptions = getFilteredOptions(section);
-  const selectedIds = getSectionIds(section);
-  return (
-    filteredOptions.length > 0 &&
-    filteredOptions.every((item) => selectedIds.includes(item.value))
-  );
-}
-
-function isPartiallyFilteredSelected(section: ResourceSection) {
-  const filteredOptions = getFilteredOptions(section);
-  if (filteredOptions.length === 0) {
-    return false;
-  }
-
-  const selectedIds = getSectionIds(section);
-  const selectedCount = filteredOptions.filter((item) =>
-    selectedIds.includes(item.value),
-  ).length;
-
-  return selectedCount > 0 && selectedCount < filteredOptions.length;
-}
-
-function updateAllFiltered(section: ResourceSection, checked: boolean) {
-  const nextIds = new Set(getSectionIds(section));
-
-  for (const item of getFilteredOptions(section)) {
-    if (checked) {
-      nextIds.add(item.value);
-    } else {
-      nextIds.delete(item.value);
-    }
-  }
-
-  formState[section.idsKey] = [...nextIds];
-}
-
-function getAddableCount(section: ResourceSection) {
-  const selectedIds = getSectionIds(section);
-  return section.options.filter((item) => !selectedIds.includes(item.value))
-    .length;
-}
-
-function isSectionOptionSelected(section: ResourceSection, value: number) {
-  return getSectionIds(section).includes(value);
+  formState[section.idsKey] = ids;
 }
 
 function normalizeUserIds(ids: number[]) {
@@ -471,62 +346,31 @@ async function openUserDrawer(row: AIGroupResult) {
     .open();
 }
 
-async function loadResourceOptions() {
-  resourcesLoading.value = true;
-  try {
-    const providers = await getAllAIProviderApi();
-    const providerNameMap = new Map(
-      providers.map((item) => [item.id, item.name] as const),
-    );
-    providerOptions.value = providers.map((item) => ({
-      label: item.name,
-      value: item.id,
-    }));
+function openSharingDrawer() {
+  sharing.value = true;
+  activeResourceKey.value = 'provider_ids';
+  drawerApi
+    .setState({ title: $t('ai-buddy-group.sharing.title'), footer: false })
+    .open();
+}
 
-    const [modelGroups, mcps, experts, knowledgeBases, skills] =
-      await Promise.all([
-        Promise.all(
-          providers.map((item) => getAllAIModelApi({ provider_id: item.id })),
-        ),
-        getAllAIMcpApi(),
-        getAllAIExpertApi(),
-        getAllAIKnowledgeBaseApi(),
-        getAllAISkillApi(),
-      ]);
-
-    modelOptions.value = modelGroups.flat().map((item) => ({
-      label: `${providerNameMap.get(item.provider_id) ?? item.provider_id} · ${item.model_id}`,
-      value: item.id,
-    }));
-    mcpOptions.value = mcps.map((item) => ({
-      label: item.name,
-      value: item.id,
-    }));
-    expertOptions.value = experts.map((item) => ({
-      label: item.name,
-      value: item.id,
-    }));
-    knowledgeOptions.value = knowledgeBases.map((item) => ({
-      label: item.name,
-      value: item.id,
-    }));
-    skillOptions.value = skills.map((item) => ({
-      label: item.name,
-      value: item.id,
-    }));
-  } finally {
-    resourcesLoading.value = false;
-  }
+async function openSharingModal(type: number, resource: AIGroupResourceOption) {
+  const request = ++shareRequest;
+  const grants = await getAIResourceGroupsApi(type, resource.id);
+  if (request !== shareRequest) return;
+  sharedResource.value = { option: resource, ...grants, type };
+  sharingModalApi.setState({ title: resource.name }).open();
 }
 
 async function openConfigDrawer(row: AIGroupResult) {
-  await loadResourceOptions();
   const detail = await getAIGroupDetailApi(row.id);
+  sharing.value = false;
   currentGroup.value = detail;
   resetFormState(detail);
   drawerApi
     .setData(detail)
     .setState({
+      footer: true,
       title: $t('ai-buddy-group.drawer.title'),
     })
     .open();
@@ -554,6 +398,10 @@ async function onActionClick({
       onRefresh();
       break;
     }
+    case 'edit': {
+      modalApi.setData(row).open();
+      break;
+    }
   }
 }
 
@@ -563,6 +411,7 @@ const [Form, formApi] = useVbenForm({
   schema,
 });
 
+const editingGroupId = ref<number>();
 const [Modal, modalApi] = useVbenModal({
   class: 'w-1/3',
   destroyOnClose: true,
@@ -574,14 +423,16 @@ const [Modal, modalApi] = useVbenModal({
 
     modalApi.lock();
     try {
-      const data =
-        await formApi.getValues<
-          Pick<AIGroupCreateParams, 'description' | 'name'>
-        >();
-      await createAIGroupApi({
-        description: data.description?.trim() || undefined,
-        name: data.name.trim(),
-      });
+      const values = await formApi.getValues<AIGroupCreateParams>();
+      const data = {
+        name: values.name.trim(),
+        description: values.description?.trim() || null,
+      };
+      if (editingGroupId.value) {
+        await updateAIGroupApi(editingGroupId.value, data);
+      } else {
+        await createAIGroupApi(data);
+      }
       message.success($t('ui.actionMessage.operationSuccess'));
       await modalApi.close();
       onRefresh();
@@ -589,9 +440,16 @@ const [Modal, modalApi] = useVbenModal({
       modalApi.unlock();
     }
   },
-  onOpenChange(isOpen) {
-    if (isOpen) {
-      formApi.resetForm();
+  async onOpenChange(isOpen) {
+    if (!isOpen) return;
+    const group = modalApi.getData<Partial<AIGroupResult>>();
+    editingGroupId.value = group?.id;
+    await formApi.resetForm();
+    if (group?.id) {
+      await formApi.setValues({
+        name: group.name,
+        description: group.description ?? '',
+      });
     }
   },
 });
@@ -617,7 +475,11 @@ const [Drawer, drawerApi] = useVbenDrawer({
 
     drawerApi.lock();
     try {
-      const payload = normalizeResourceFormValues(formState);
+      const payload = changedResources();
+      if (!Object.keys(payload).length) {
+        await drawerApi.close();
+        return;
+      }
       await updateAIGroupResourceApi(groupId, payload);
       message.success($t('ui.actionMessage.operationSuccess'));
       await drawerApi.close();
@@ -628,7 +490,32 @@ const [Drawer, drawerApi] = useVbenDrawer({
   },
   onClosed() {
     currentGroup.value = undefined;
+    shareRequest++;
     resetFormState();
+  },
+});
+
+const [SharingModal, sharingModalApi] = useVbenModal({
+  class: 'w-[min(620px,95vw)]',
+  destroyOnClose: true,
+  async onConfirm() {
+    const resource = sharedResource.value;
+    if (!resource) return;
+    sharingModalApi.lock();
+    try {
+      await updateAIResourceGroupsApi(resource.type, resource.option.id, {
+        group_ids: resource.group_ids,
+        is_public: resource.is_public,
+      });
+      resource.option.is_public = resource.is_public;
+      message.success($t('ui.actionMessage.operationSuccess'));
+      await sharingModalApi.close();
+    } finally {
+      sharingModalApi.unlock();
+    }
+  },
+  onClosed() {
+    sharedResource.value = undefined;
   },
 });
 
@@ -692,12 +579,25 @@ const [UserDrawer, userDrawerApi] = useVbenDrawer({
           <MaterialSymbolsAdd class="size-5" />
           {{ $t('ai-buddy-group.action.add') }}
         </VbenButton>
+        <VbenButton
+          v-access:code="['ai:group:edit']"
+          variant="outline"
+          class="ms-2"
+          @click="openSharingDrawer"
+        >
+          <span class="icon-[lucide--share-2] size-4"></span>
+          {{ $t('ai-buddy-group.sharing.title') }}
+        </VbenButton>
       </template>
     </Grid>
 
     <Modal
       content-class="px-4 py-4 md:px-5 md:py-5"
-      :title="$t('ai-buddy-group.modal.addTitle')"
+      :title="
+        editingGroupId
+          ? $t('ai-buddy-group.modal.editTitle')
+          : $t('ai-buddy-group.modal.addTitle')
+      "
     >
       <Form />
     </Modal>
@@ -718,10 +618,13 @@ const [UserDrawer, userDrawerApi] = useVbenDrawer({
           <template #contentRender="{ item }">
             <template v-for="section in resourceSections" :key="section.idsKey">
               <main
-                v-if="item.key === section.idsKey"
+                v-if="
+                  item.key === section.idsKey &&
+                  activeResourceKey === section.idsKey
+                "
                 class="box-border flex h-full min-h-0 min-w-0 flex-col pt-6 pr-6 pb-6"
               >
-                <header class="mb-4 flex items-center">
+                <header v-if="!sharing" class="mb-4 flex items-center">
                   <a-radio-group
                     button-style="solid"
                     :options="AI_GROUP_VISIBILITY_OPTIONS"
@@ -731,148 +634,41 @@ const [UserDrawer, userDrawerApi] = useVbenDrawer({
                       (value) => updateSectionScope(section, value)
                     "
                   />
+                  <VbenHelpTooltip
+                    v-if="section.type === 1"
+                    trigger-class="size-3.5 ml-1"
+                  >
+                    {{ $t('ai-buddy-group.sharing.modelHint') }}
+                  </VbenHelpTooltip>
                 </header>
 
                 <section class="relative min-h-0 flex-1 overflow-hidden">
                   <div
-                    v-if="getSectionScope(section) === 0"
+                    v-if="!sharing && getSectionScope(section) === 0"
                     class="absolute inset-0 flex items-center justify-center text-center text-sm font-medium text-muted-foreground"
                   >
                     {{ $t('ai-buddy-group.panel.allVisibleHint') }}
                   </div>
 
                   <div
-                    v-else-if="getSectionScope(section) === 1"
+                    v-else-if="!sharing && getSectionScope(section) === 1"
                     class="absolute inset-0 flex items-center justify-center text-center text-sm font-medium text-muted-foreground"
                   >
                     {{ $t('ai-buddy-group.panel.noneVisibleHint') }}
                   </div>
 
-                  <template v-else>
-                    <div class="flex h-full min-h-0 flex-col gap-4">
-                      <div
-                        class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
-                      >
-                        <a-input
-                          v-model:value="resourceKeywords[section.idsKey]"
-                          allow-clear
-                          class="min-w-0 flex-1"
-                          :placeholder="
-                            $t('ai-buddy-group.panel.searchPlaceholder', [
-                              section.title,
-                            ])
-                          "
-                        />
-                        <div
-                          class="flex shrink-0 flex-wrap items-center gap-3 text-xs text-muted-foreground"
-                        >
-                          <a-checkbox
-                            :disabled="getFilteredOptions(section).length === 0"
-                            :checked="isAllFilteredSelected(section)"
-                            :indeterminate="
-                              isPartiallyFilteredSelected(section)
-                            "
-                            @update:checked="
-                              (checked) => updateAllFiltered(section, checked)
-                            "
-                          >
-                            {{ $t('ai-buddy-group.panel.selectFiltered') }}
-                          </a-checkbox>
-                          <span>
-                            {{
-                              $t('ai-buddy-group.panel.addable', [
-                                getAddableCount(section),
-                              ])
-                            }}
-                          </span>
-                          <span>
-                            {{
-                              $t('ai-buddy-group.panel.selected', [
-                                getSectionIds(section).length,
-                              ])
-                            }}
-                          </span>
-                        </div>
-                      </div>
-
-                      <section
-                        class="min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-muted/20"
-                      >
-                        <div
-                          v-if="resourcesLoading"
-                          class="flex h-full min-h-[360px] items-center justify-center"
-                        >
-                          <a-spin />
-                        </div>
-
-                        <div
-                          v-else-if="section.options.length === 0"
-                          class="flex h-full min-h-[360px] items-center justify-center"
-                        >
-                          <a-empty :description="section.emptyText" />
-                        </div>
-
-                        <div
-                          v-else-if="getFilteredOptions(section).length === 0"
-                          class="flex h-full min-h-[360px] items-center justify-center"
-                        >
-                          <a-empty
-                            :description="$t('ai-buddy-group.panel.noMatch')"
-                          />
-                        </div>
-
-                        <a-checkbox-group
-                          v-else
-                          :value="getSectionIds(section)"
-                          class="block h-full w-full"
-                          @update:value="
-                            (value) => setSectionIds(section, value)
-                          "
-                        >
-                          <div class="h-full w-full overflow-y-auto">
-                            <div class="w-full space-y-2 p-3">
-                              <div
-                                v-for="resource in getFilteredOptions(section)"
-                                :key="resource.value"
-                                class="flex w-full items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 transition-colors"
-                                :class="
-                                  isSectionOptionSelected(
-                                    section,
-                                    resource.value,
-                                  )
-                                    ? 'bg-muted/35'
-                                    : 'bg-card/70 hover:border-primary/40 hover:bg-accent/55'
-                                "
-                              >
-                                <a-checkbox :value="resource.value">
-                                  <span
-                                    class="break-all text-sm text-foreground"
-                                  >
-                                    {{ resource.label }}
-                                  </span>
-                                </a-checkbox>
-                                <div class="flex shrink-0 items-center gap-2">
-                                  <a-tag
-                                    v-if="
-                                      isSectionOptionSelected(
-                                        section,
-                                        resource.value,
-                                      )
-                                    "
-                                  >
-                                    {{ $t('ai-buddy-group.panel.added') }}
-                                  </a-tag>
-                                  <a-tag v-else color="blue">
-                                    {{ $t('ai-buddy-group.panel.available') }}
-                                  </a-tag>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </a-checkbox-group>
-                      </section>
-                    </div>
-                  </template>
+                  <AssignmentList
+                    v-else
+                    :key="section.idsKey"
+                    :resource-type="section.type"
+                    :selected="getSectionIds(section)"
+                    :sharing="sharing"
+                    :title="section.title"
+                    @update:selected="(ids) => setSectionIds(section, ids)"
+                    @share="
+                      (resource) => openSharingModal(section.type, resource)
+                    "
+                  />
                 </section>
               </main>
             </template>
@@ -880,6 +676,42 @@ const [UserDrawer, userDrawerApi] = useVbenDrawer({
         </a-tabs>
       </a-card>
     </Drawer>
+
+    <SharingModal>
+      <div
+        v-if="sharedResource"
+        class="flex h-[min(540px,65vh)] flex-col gap-3"
+      >
+        <div class="flex items-center">
+          <a-checkbox v-model:checked="sharedResource.is_public">
+            {{ $t('ai-buddy-group.sharing.public') }}
+          </a-checkbox>
+          <VbenHelpTooltip trigger-class="size-3.5 ml-1">
+            {{ $t('ai-buddy-group.sharing.publicHint') }}
+            <div v-if="sharedResource.type === 1">
+              {{ $t('ai-buddy-group.sharing.modelHint') }}
+            </div>
+          </VbenHelpTooltip>
+        </div>
+        <p
+          v-if="sharedResource.all_group_ids.length"
+          class="text-sm text-muted-foreground"
+        >
+          {{
+            $t('ai-buddy-group.sharing.inherited', [
+              sharedResource.all_group_ids.length,
+            ])
+          }}
+        </p>
+        <div class="min-h-0 flex-1">
+          <AssignmentList
+            v-model:selected="sharedResource.group_ids"
+            :inherited="sharedResource.all_group_ids"
+            :title="$t('ai-buddy-group.field.name')"
+          />
+        </div>
+      </div>
+    </SharingModal>
 
     <UserDrawer>
       <div class="box-border flex h-full min-h-0 flex-col gap-4 p-5">

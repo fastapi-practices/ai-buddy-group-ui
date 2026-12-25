@@ -7,13 +7,12 @@
   },
   "field": {
     "name": "Group Name",
-    "namePlaceholder": "Please enter a group name",
     "description": "Description",
-    "descriptionPlaceholder": "Describe the scope of this group",
-    "userCount": "Users"
+    "descriptionPlaceholder": "Describe the scope of this group"
   },
   "modal": {
-    "addTitle": "New Group"
+    "addTitle": "New Group",
+    "editTitle": "Edit Group"
   },
   "resource": {
     "provider": "Providers",
@@ -24,11 +23,9 @@
     "skill": "Skills"
   },
   "visibility": {
-    "all": "All Visible",
-    "none": "None Visible",
-    "specified": "Specified",
-    "allTag": "All",
-    "specifiedTag": "{0} selected"
+    "all": "Entire category",
+    "none": "No grants",
+    "specified": "Select resources"
   },
   "drawer": {
     "title": "Resource Configuration",
@@ -37,20 +34,12 @@
   },
   "panel": {
     "searchPlaceholder": "Search {0}",
-    "selectFiltered": "Select current results",
-    "addable": "{0} addable",
     "selected": "{0} selected",
     "added": "Added",
-    "available": "Addable",
     "noMatch": "No matching resources",
-    "allVisibleHint": "Set to \"All Visible\". Members can access all global resources of this type.",
-    "noneVisibleHint": "Set to \"None Visible\". Members cannot access resources of this type.",
-    "emptyProvider": "No providers yet. Please add providers in the AI plugin first.",
-    "emptyModel": "No models yet. Please sync or add models in the AI plugin first.",
-    "emptyMcp": "No MCP yet. Please add MCP in the AI plugin first.",
-    "emptyExpert": "No experts yet. Please add experts in AI Buddy first.",
-    "emptyKnowledge": "No knowledge bases yet. Please add knowledge bases in AI Buddy first.",
-    "emptySkill": "No skills yet. Please add skills in AI Buddy first."
+    "selectFiltered": "Select page",
+    "allVisibleHint": "Includes every current and future enterprise resource in this category.",
+    "noneVisibleHint": "This group grants no access in this category. Personal, company-wide and other group access still apply."
   },
   "message": {
     "selectGroupFirst": "Please select a group to configure"
@@ -64,5 +53,15 @@
     "bound": "Bound",
     "available": "Bindable",
     "empty": "No matching users"
+  },
+  "sharing": {
+    "title": "Resource sharing",
+    "configure": "Share",
+    "public": "Share with all employees",
+    "publicHint": "Includes employees without a group. Turning this off keeps group access.",
+    "modelHint": "Employees need access to both the model and its provider.",
+    "inherited": "{0} groups have category-wide access. Change it in the corresponding group settings.",
+    "publicTag": "Company-wide",
+    "noGroups": "No matching groups"
   }
 }

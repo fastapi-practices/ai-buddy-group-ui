@@ -124,3 +124,45 @@ export async function deleteAIGroupApi(pks: number[]) {
     data: { pks },
   });
 }
+
+export interface AIGroupResourceOption {
+  id: number;
+  is_public?: boolean;
+  name: string;
+}
+
+export interface AIResourceGroupParams {
+  group_ids: number[];
+  is_public: boolean;
+}
+
+export interface AIResourceGroupResult extends AIResourceGroupParams {
+  all_group_ids: number[];
+}
+
+export async function getAIGroupResourceOptionsApi(
+  type: number,
+  params: AIGroupQueryParams,
+) {
+  return requestClient.get<PaginationResult<AIGroupResourceOption>>(
+    `/api/v1/ai-groups/resources/${type}`,
+    { params },
+  );
+}
+
+export async function getAIResourceGroupsApi(type: number, id: number) {
+  return requestClient.get<AIResourceGroupResult>(
+    `/api/v1/ai-groups/resources/${type}/${id}`,
+  );
+}
+
+export async function updateAIResourceGroupsApi(
+  type: number,
+  id: number,
+  data: AIResourceGroupParams,
+) {
+  return requestClient.put<AIGroupActionResult>(
+    `/api/v1/ai-groups/resources/${type}/${id}`,
+    data,
+  );
+}

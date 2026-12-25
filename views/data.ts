@@ -3,12 +3,13 @@ import type { AIGroupResult } from '../api';
 import type { VbenFormSchema } from '#/adapter/form';
 import type { OnActionClickFn, VxeGridProps } from '#/adapter/vxe-table';
 
+import { useAccess } from '@vben/access';
 import { $t } from '@vben/locales';
 
 export const AI_GROUP_VISIBILITY_OPTIONS = [
+  { label: $t('ai-buddy-group.visibility.specified'), value: 2 },
   { label: $t('ai-buddy-group.visibility.all'), value: 0 },
   { label: $t('ai-buddy-group.visibility.none'), value: 1 },
-  { label: $t('ai-buddy-group.visibility.specified'), value: 2 },
 ];
 
 export const querySchema: VbenFormSchema[] = [
@@ -40,6 +41,7 @@ export const schema: VbenFormSchema[] = [
 export function useColumns(
   onActionClick?: OnActionClickFn<AIGroupResult>,
 ): VxeGridProps['columns'] {
+  const { hasAccessByCodes } = useAccess();
   return [
     {
       field: 'seq',
@@ -64,7 +66,7 @@ export function useColumns(
       title: $t('common.table.operation'),
       align: 'center',
       fixed: 'right',
-      width: 220,
+      width: 280,
       cellRender: {
         attrs: {
           nameField: 'name',
@@ -72,6 +74,7 @@ export function useColumns(
         },
         name: 'CellOperation',
         options: [
+          { code: 'edit', show: () => hasAccessByCodes(['ai:group:edit']) },
           { code: 'config', text: $t('ai-buddy-group.action.config') },
           { code: 'config_user', text: $t('ai-buddy-group.action.configUser') },
           'delete',
