@@ -428,11 +428,9 @@ const [Modal, modalApi] = useVbenModal({
         name: values.name.trim(),
         description: values.description?.trim() || null,
       };
-      if (editingGroupId.value) {
-        await updateAIGroupApi(editingGroupId.value, data);
-      } else {
-        await createAIGroupApi(data);
-      }
+      await (editingGroupId.value
+        ? updateAIGroupApi(editingGroupId.value, data)
+        : createAIGroupApi(data));
       message.success($t('ui.actionMessage.operationSuccess'));
       await modalApi.close();
       onRefresh();
@@ -476,7 +474,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
     drawerApi.lock();
     try {
       const payload = changedResources();
-      if (!Object.keys(payload).length) {
+      if (Object.keys(payload).length === 0) {
         await drawerApi.close();
         return;
       }
