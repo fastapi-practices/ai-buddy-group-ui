@@ -74,9 +74,9 @@ export function useColumns(
         },
         name: 'CellOperation',
         options: [
-          { code: 'edit', show: () => hasAccessByCodes(['ai:group:edit']) },
           { code: 'config', text: $t('ai-buddy-group.action.config') },
           { code: 'config_user', text: $t('ai-buddy-group.action.configUser') },
+          { code: 'edit', show: () => hasAccessByCodes(['ai:group:edit']) },
           'delete',
         ],
       },
